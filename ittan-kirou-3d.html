@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101f1d">
+<title>いったん切ろう｜家を守る一日 3D</title>
+<style>
+  * {box-sizing:border-box}
+  [hidden] {display:none!important}
+  :root {color-scheme:dark;--ink:#f1fbf6;--sub:#afc9bf;--mint:#9bf0cc;--card:#172c28;--line:#34544d;--error:#ffd3cb}
+  body {margin:0;background:#101f1d;color:var(--ink);font:16px/1.65 system-ui,sans-serif}
+  main,header {width:min(1040px,calc(100% - 32px));margin:auto}
+  header {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:19px 0}
+  a {color:var(--mint);text-underline-offset:4px}
+  h1,h2,p {margin:0}
+  h1 {font-size:clamp(30px,6vw,52px);line-height:1.15;letter-spacing:.025em}
+  h2 {font-size:clamp(22px,4.4vw,32px);line-height:1.3}
+  .title-row {display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap;margin:12px 0 18px}
+  .title-row p {color:var(--mint);font-size:.95rem;font-weight:700;margin-bottom:3px}
+  .meter {min-width:min(210px,100%);color:var(--sub);font-size:.9rem}
+  .meter-text {display:flex;justify-content:space-between;gap:20px}
+  progress {width:100%;height:7px;accent-color:var(--mint);display:block;margin-top:6px}
+  .stage {position:relative;isolation:isolate;height:clamp(240px,49vw,485px);overflow:hidden;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 50% 36%,#25473e,#112321 73%)}
+  #map,#map canvas {display:block;width:100%;height:100%}
+  #map-note {position:absolute;inset:0;display:grid;place-items:center;padding:22px;color:var(--sub);text-align:center}
+  .markers {position:absolute;inset:0;pointer-events:none}
+  button {font:inherit;cursor:pointer;color:var(--ink);border:1px solid var(--line);border-radius:11px;background:#213a34;min-height:46px;padding:9px 13px}
+  button:focus-visible,a:focus-visible {outline:3px solid #ffd794;outline-offset:3px}
+  button:hover {border-color:var(--mint)}
+  .marker {position:absolute;transform:translate(-50%,-50%);pointer-events:auto;white-space:nowrap;background:#172e29ef;border-color:#72998d;padding:6px 11px;min-height:40px;box-shadow:0 3px 10px #0b1a186e;font-size:.88rem}
+  .marker[data-signal] {border-color:#fdd18f;color:#ffe3b4;box-shadow:0 0 0 2px #f4b75244}
+  .panel {margin:14px 0 21px;padding:clamp(16px,3vw,27px);background:var(--card);border:1px solid var(--line);border-radius:16px}
+  .panel:focus {outline:none}
+  .panel h2+p,.panel p+p {margin-top:9px}
+  .directions,.notice {color:var(--sub)}
+  .directions {margin-top:7px}
+  .notice {font-size:.85rem;margin:12px 0 24px}
+  .actions {display:grid;gap:8px;margin-top:15px}
+  .places {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .places button {padding-inline:5px}
+  #choices button {text-align:start}
+  .primary {background:var(--mint);border-color:var(--mint);color:#123128;font-weight:750;margin-top:13px}
+  .primary:hover {background:#c0f7df}
+  blockquote {margin:14px 0 0;padding:12px 16px;background:#10231f;border-left:3px solid var(--mint);border-radius:4px 10px 10px 4px}
+  #hint:not(:empty) {margin-top:10px;color:#ffe3b4}
+  .feedback-box {padding:10px 13px;border-radius:10px;background:#1e4437;margin-top:9px}
+  .feedback-box.warn {background:#4a2929;color:var(--error)}
+  .lesson {margin-top:14px;padding:11px 14px;background:#10231f;border:1px solid var(--line);border-radius:10px}
+  .lesson strong {color:var(--mint)}
+  .lesson p {margin-top:4px}
+  #result-list {list-style:none;padding:0;margin:13px 0;color:var(--sub)}
+  #result-list li {display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:7px 0}
+  #result-list span {flex:none}
+  @media(max-width:400px) {.marker{font-size:.8rem;padding-inline:8px}}
+</style>
+</head>
+<body>
+<header><strong>いったん切ろう</strong><a href="https://ponsken.github.io/ittan-kirou/#front">モード選択へ</a></header>
+<main>
+  <div class="title-row">
+    <div><p>詐欺回避トレーニング</p><h1>家を守る一日 3D</h1></div>
+    <div class="meter" id="meter" hidden>
+      <div class="meter-text"><span id="progress-label"></span><strong id="points"></strong></div>
+      <progress id="progress" aria-label="守れた場面の数" value="0"></progress>
+    </div>
+  </div>
+  <div class="stage" id="stage">
+    <div id="map" aria-hidden="true"></div>
+    <p id="map-note" role="status">家の3Dマップを読み込み中…</p>
+    <div class="markers" id="markers" hidden></div>
+  </div>
+  <section class="panel" id="intro">
+    <h2>着信や来訪に対応しよう</h2>
+    <p>固定電話・玄関・スマホ。知らせが届いた場所を選んで、次の行動を考えます。</p>
+    <p class="directions">制限時間なし。初回で安全な行動を選ぶと10点、選び直して進むと5点です。</p>
+    <button class="primary" id="start" type="button">一日を始める</button>
+    <noscript><p>プレイするにはJavaScriptを有効にしてください。</p></noscript>
+  </section>
+  <section class="panel" id="locate" tabindex="-1" hidden>
+    <h2 id="signal"></h2>
+    <p class="directions" id="alert"></p>
+    <div class="actions places" id="places" aria-label="家の中の対応場所"></div>
+    <p id="hint" role="status"></p>
+  </section>
+  <section class="panel" id="event" tabindex="-1" hidden>
+    <h2 id="event-title"></h2>
+    <blockquote id="story"></blockquote>
+    <p class="directions">あなたなら、どうしますか？</p>
+    <div class="actions" id="choices"></div>
+  </section>
+  <section class="panel" id="feedback" tabindex="-1" hidden>
+    <h2 id="feedback-title"></h2>
+    <p class="feedback-box" id="feedback-text"></p>
+    <div class="lesson"><strong id="lesson-title"></strong><p id="lesson-text"></p></div>
+    <button class="primary" id="next" type="button"></button>
+  </section>
+  <section class="panel" id="result" tabindex="-1" hidden>
+    <h2>一日の振り返り</h2>
+    <p id="score"></p>
+    <ul id="result-list"></ul>
+    <button class="primary" id="replay" type="button">もう一度遊ぶ</button>
+  </section>
+  <p class="notice">家族の被害体験をもとに、電話や訪問への対応を練習できるよう再構成したゲームです。</p>
+</main>
+<script type="application/json" id="missions">[
+  {
+    "location": "phone",
+    "signal": "電話の着信",
+    "alert": "固定電話が鳴っています。",
+    "title": "警察を名乗る電話",
+    "story": "「あなたの口座が事件に使われています。続きはLINEで話しましょう」",
+    "topic": "権威の影響",
+    "lesson": "「警察です」と聞くと、指示に従うべきだと感じることがあります。いったん電話を切り、警察署の代表番号を自分で調べて確認しましょう。",
+    "choices": [
+      {
+        "text": "指示どおりLINEを追加する",
+        "safe": false,
+        "feedback": "相手の案内に従う前に、電話を切り、別の窓口で確認できます。"
+      },
+      {
+        "text": "電話を切って、公式の警察署の番号を自分で調べる",
+        "safe": true,
+        "feedback": "いったん電話を切り、相手と切り離した窓口に確認できました。"
+      },
+      {
+        "text": "相手の教えた番号だけに折り返す",
+        "safe": false,
+        "feedback": "教えられた番号だけでは身元を確かめられません。"
+      }
+    ],
+    "lessonField": "心理学"
+  },
+  {
+    "location": "door",
+    "signal": "玄関チャイム",
+    "alert": "玄関のインターホンが鳴りました。",
+    "title": "警察を名乗る訪問",
+    "story": "制服姿の人物が、玄関を開けてほしいと言っています。",
+    "topic": "権威の影響",
+    "lesson": "制服を見ると、玄関を開けるのが当然のように感じることがあります。扉を閉めたまま用件を聞き、自分で調べた代表番号で確認できます。",
+    "choices": [
+      {
+        "text": "ドアを開けず、インターホン越しに用件を聞き、所属先に確認する",
+        "safe": true,
+        "feedback": "ドアを閉めたまま用件を聞き、自分で調べた警察署の窓口を確認先に選べました。"
+      },
+      {
+        "text": "制服なのでそのまま家に入れる",
+        "safe": false,
+        "feedback": "制服だけで身元を判断せず、ドアを閉めたまま確認できます。"
+      }
+    ],
+    "lessonField": "心理学"
+  },
+  {
+    "location": "phone",
+    "signal": "電話の着信",
+    "alert": "再び固定電話が鳴っています。",
+    "title": "検察を名乗る電話",
+    "story": "「捜査のことは、家族にも話さないでください」",
+    "topic": "権威と、相談を封じる言葉",
+    "lesson": "「検察です」と名乗られ、「家族にも話すな」と言われると、相談自体が悪いように感じることがあります。いったん切って、信頼できる人と一緒に確認先を調べましょう。",
+    "choices": [
+      {
+        "text": "一人で抱えて指示を待つ",
+        "safe": false,
+        "feedback": "一人で判断する必要はありません。相手との会話を止め、信頼できる人に話せます。"
+      },
+      {
+        "text": "電話を切って、家族や信頼できる人に相談する",
+        "safe": true,
+        "feedback": "会話を切り、相談する時間を作れました。"
+      }
+    ],
+    "lessonField": "心理学"
+  },
+  {
+    "location": "phone",
+    "signal": "電話の着信",
+    "alert": "固定電話が鳴っています。",
+    "title": "市役所を名乗る電話",
+    "story": "「医療費の還付金があります。今日中に手続きしてください」",
+    "topic": "損失回避",
+    "lesson": "「今日中に手続きしないともらえない」と言われると、受け取る前のお金でも、失うように感じることがあります。電話を切り、還付金があるかも含め、自治体の公式窓口で確かめましょう。",
+    "choices": [
+      {
+        "text": "今すぐ相手の案内どおり手続きする",
+        "safe": false,
+        "feedback": "期限を急かされても、公式窓口で手続きの有無を調べられます。"
+      },
+      {
+        "text": "電話を切って、市役所の公式窓口に確認する",
+        "safe": true,
+        "feedback": "期限に追われず、独立した窓口に確認できました。"
+      },
+      {
+        "text": "案内された番号にだけ電話する",
+        "safe": false,
+        "feedback": "相手とつながっていない窓口で確認しましょう。"
+      }
+    ],
+    "lessonField": "行動経済学"
+  },
+  {
+    "location": "door",
+    "signal": "玄関チャイム",
+    "alert": "玄関に作業着の人が来ています。",
+    "title": "突然の給湯器点検",
+    "story": "「すぐ終わる無料点検です。開けてください」",
+    "topic": "権威の影響",
+    "lesson": "制服や作業着は、正規の担当者らしい印象を与えることがあります。ドアを開ける前に、契約先へ連絡できます。",
+    "choices": [
+      {
+        "text": "念のため家に入れる",
+        "safe": false,
+        "feedback": "頼んでいない点検なら、まず扉を閉めたまま確認しましょう。"
+      },
+      {
+        "text": "ドアを開けず、契約先に依頼の有無を確認する",
+        "safe": true,
+        "feedback": "点検を依頼した先に自分で確認する時間を取れました。"
+      }
+    ],
+    "lessonField": "心理学"
+  },
+  {
+    "location": "door",
+    "signal": "玄関チャイム",
+    "alert": "玄関から訪問販売員の声が聞こえます。",
+    "title": "景品を勧める訪問販売",
+    "story": "「景品だけでも受け取ってください。説明だけですから」",
+    "topic": "返報性",
+    "lesson": "景品を受け取ると、お返しに話だけでも聞こうと感じることがあります。「必要ありません」と伝えて、扉を閉めたまま会話を終えられます。",
+    "choices": [
+      {
+        "text": "景品をもらって話を聞く",
+        "safe": false,
+        "feedback": "贈り物を受け取る前に、必要がないなら断ることができます。"
+      },
+      {
+        "text": "ドアを開けず、必要ありませんと伝える",
+        "safe": true,
+        "feedback": "短く断り、会話を終えられました。"
+      }
+    ],
+    "lessonField": "心理学"
+  },
+  {
+    "location": "phone",
+    "signal": "電話の着信",
+    "alert": "固定電話に着信があります。",
+    "title": "警察役から検察役へ",
+    "story": "警察官を名乗る人から電話があり、途中で検察官を名乗る別の人に代わります。続きはLINEで話すよう求められます。",
+    "topic": "権威と、引き継ぎの演出",
+    "lesson": "警察を名乗る人から検察を名乗る人へ代わると、正式な引き継ぎに見え、最初の話も本当らしく感じることがあります。通話を切り、自分で調べた公式窓口に確認しましょう。",
+    "choices": [
+      {
+        "text": "二人の説明が一致したのでLINEに移る",
+        "safe": false,
+        "feedback": "役割が代わっても、独立した窓口で身元を確認する必要があります。"
+      },
+      {
+        "text": "電話を切って、自分で調べた窓口に確認する",
+        "safe": true,
+        "feedback": "相手同士の説明だけで進めず、独立した確認先を選べました。"
+      }
+    ],
+    "lessonField": "心理学"
+  },
+  {
+    "location": "mobile",
+    "signal": "スマホの通知",
+    "alert": "暗号資産の被害を想定した次の場面です。スマートフォンに案内が届きました。",
+    "title": "取引アプリの案内",
+    "story": "「資産を調べるため、暗号資産の取引アプリを入れてください」",
+    "topic": "一貫性",
+    "lesson": "一つ指示に従うと、次も続けたほうが自然に感じることがあります。取引アプリを入れたあとでも、操作を止めて相談できます。",
+    "choices": [
+      {
+        "text": "操作を止め、家族や警察に相談する",
+        "safe": true,
+        "feedback": "アプリの操作を止める判断ができました。"
+      },
+      {
+        "text": "調査だと思って指示に従う",
+        "safe": false,
+        "feedback": "実在するアプリでも、連絡相手が正しいとは限りません。いったん止めて相談しましょう。"
+      }
+    ],
+    "lessonField": "心理学"
+  },
+  {
+    "location": "mobile",
+    "signal": "スマホの通知",
+    "alert": "暗号資産の送付直前を想定した場面です。スマートフォンに指示が届いています。",
+    "title": "暗号資産の送付要求",
+    "story": "相手が暗号資産を指定先に送るよう要求しています。",
+    "topic": "サンクコスト効果",
+    "lesson": "準備に時間や手間をかけると、「ここまでやったのだから」と続けたくなることがあります。準備を済ませた段階でも、送付は止められます。操作を中断し、信頼できる人に相談しましょう。",
+    "choices": [
+      {
+        "text": "少額だけ送って様子を見る",
+        "safe": false,
+        "feedback": "少額でも送付せず、指示を止めて相談しましょう。"
+      },
+      {
+        "text": "送付せず、取引履歴ややり取りを残して相談する",
+        "safe": true,
+        "feedback": "送付を止め、記録を残す行動を選べました。既に送付したときは取引所の公式窓口と警察へ早めに連絡しましょう。"
+      }
+    ],
+    "lessonField": "行動経済学"
+  }
+]</script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const missions = JSON.parse(byId('missions').textContent);
+const locations = {phone:'固定電話', door:'玄関', mobile:'スマホ'};
+const panels = ['intro','locate','event','feedback','result'];
+const records = [];
+let index = 0;
+let points = 0;
+let retried = false;
+let safeChoice = false;
+let phase = 'intro';
+let house;
+byId('progress').max = missions.length;
+
+function switchPanel(panel) {
+  phase = panel;
+  for (const id of panels) byId(id).hidden = id !== panel;
+  byId('markers').hidden = panel !== 'locate';
+  if (panel !== 'intro') byId(panel).focus({preventScroll:true});
+  const heading = byId(panel).querySelector('h2');
+  if (heading.getBoundingClientRect().bottom > window.innerHeight) {
+    heading.scrollIntoView({block:'nearest'});
+  }
+}
+
+function button(label, onClick, className) {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.textContent = label;
+  element.addEventListener('click', onClick);
+  if (className) element.className = className;
+  return element;
+}
+
+function updateMeter() {
+  byId('progress-label').textContent = 'クリア ' + records.length + ' / ' + missions.length;
+  byId('points').textContent = points + ' 点';
+  byId('progress').value = records.length;
+}
+
+function start() {
+  index = 0;
+  points = 0;
+  retried = false;
+  records.length = 0;
+  byId('meter').hidden = false;
+  locate();
+}
+
+function locate() {
+  const mission = missions[index];
+  byId('signal').textContent = mission.signal;
+  byId('alert').textContent = mission.alert;
+  byId('hint').textContent = '';
+  updateMeter();
+  switchPanel('locate');
+  house?.show(mission.location);
+}
+
+function chooseLocation(location) {
+  if (phase !== 'locate') return;
+  if (location !== missions[index].location) {
+    byId('hint').textContent = 'どこからのお知らせか、もう一度確かめてみましょう。';
+    return;
+  }
+  event();
+}
+
+function event() {
+  const mission = missions[index];
+  byId('event-title').textContent = mission.title;
+  byId('story').textContent = mission.story;
+  const choices = [...mission.choices];
+  for (let i = choices.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [choices[i],choices[j]] = [choices[j],choices[i]];
+  }
+  byId('choices').replaceChildren(...choices.map(choice => button(choice.text, () => answer(choice))));
+  switchPanel('event');
+  house?.show(mission.location, true);
+}
+
+function answer(choice) {
+  if (phase !== 'event') return;
+  const mission = missions[index];
+  safeChoice = choice.safe;
+  if (safeChoice) {
+    const earned = retried ? 5 : 10;
+    points += earned;
+    records.push({title:mission.title,earned});
+    byId('feedback-title').textContent = '守れた！ ＋' + earned + '点';
+    byId('next').textContent = index === missions.length - 1 ? '一日の結果を見る' : '次の出来事へ';
+  } else {
+    retried = true;
+    byId('feedback-title').textContent = 'ここで止まろう';
+    byId('next').textContent = 'もう一度選ぶ';
+  }
+  byId('feedback-text').classList.toggle('warn', !safeChoice);
+  byId('feedback-text').textContent = choice.feedback;
+  byId('lesson-title').textContent = mission.lessonField + 'のポイント · ' + mission.topic;
+  byId('lesson-text').textContent = mission.lesson;
+  updateMeter();
+  switchPanel('feedback');
+}
+
+function finish() {
+  byId('score').textContent = points + ' / ' + missions.length * 10 + '点';
+  byId('result-list').replaceChildren(...records.map(({title,earned}) => {
+    const row = document.createElement('li');
+    const value = document.createElement('span');
+    value.textContent = earned + ' 点';
+    row.append(title,value);
+    return row;
+  }));
+  switchPanel('result');
+  house?.show();
+}
+
+for (const [key,label] of Object.entries(locations)) {
+  byId('places').append(button(label, () => chooseLocation(key)));
+}
+byId('start').addEventListener('click',start);
+byId('replay').addEventListener('click',start);
+byId('next').addEventListener('click',() => {
+  if (phase !== 'feedback') return;
+  if (!safeChoice) {
+    event();
+    return;
+  }
+  retried = false;
+  index++;
+  if (index < missions.length) locate();
+  else finish();
+});
+</script>
+<script type="module">
+try {
+  const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js');
+  house = createHouse(THREE);
+  byId('map-note').hidden = true;
+  const location = missions[index]?.location;
+  if (phase === 'locate') house.show(location);
+  if (phase === 'event' || phase === 'feedback') house.show(location, true);
+} catch {
+  byId('map-note').textContent = '3Dマップを読み込めませんでした。下のボタンで遊べます。';
+}
+
+function createHouse(THREE) {
+  const map = byId('map');
+  const renderer = new THREE.WebGLRenderer({alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-6,6,4,-4,.1,60);
+  camera.position.set(8,10,13);
+  camera.lookAt(0,.45,0);
+  scene.add(new THREE.HemisphereLight(0xfff4dc,0x64857c,2.3));
+  const sun = new THREE.DirectionalLight(0xffedd5,2.5);
+  sun.position.set(-6,10,4);
+  scene.add(sun);
+
+  function mesh(geometry, color, x, y, z) {
+    const model = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,roughness:.86}));
+    model.position.set(x,y,z);
+    scene.add(model);
+    return model;
+  }
+  function box(x,y,z,w,h,d,color) {
+    return mesh(new THREE.BoxGeometry(w,h,d),color,x,y,z);
+  }
+  function cylinder(x,y,z,top,bottom,height,color) {
+    return mesh(new THREE.CylinderGeometry(top,bottom,height,20),color,x,y,z);
+  }
+
+  // A cutaway apartment with a living room, dining area and entryway.
+  box(0,-.26,0,10.5,.52,7.8,0x42675a);
+  for (let i = 0; i < 13; i++) {
+    box(0,.005,(i-6)*.57,10.32,.04,.556,i%3===1?0xc88f63:0xd59f72);
+  }
+  box(0,1.33,-3.73,10.5,2.66,.25,0xe4e5cd);
+  box(-5.12,1.33,-.44,.22,2.66,6.4,0xb8d8c5);
+  box(0,.115,-3.57,10.3,.23,.10,0xa9977d);
+  box(3.67,.06,-2.58,2.72,.08,2.06,0x748d83);
+  for (let i = 0; i < 4; i++) box(2.66+i*.66,.107,-2.55,.022,.012,1.98,0x5f7d72);
+  box(3.67,1.22,-3.53,1.65,2.44,.16,0x485b4a);
+  box(3.67,1.16,-3.42,1.42,2.31,.13,0x806047);
+  box(3.67,1.64,-3.335,.83,.30,.035,0x9bbab4);
+  const knob = cylinder(4.15,1.06,-3.30,.075,.075,.11,0xffcd88);
+  knob.rotation.x = Math.PI / 2;
+  box(3.67,.129,-2.03,1.43,.04,.69,0x3c6054);
+  box(-3.05,1.68,-3.53,2.62,1.55,.14,0x6d9d91);
+  box(-3.05,1.68,-3.43,2.37,1.29,.09,0xaee1db);
+  box(-3.05,1.68,-3.36,.065,1.34,.07,0xf5dfc2);
+  box(-3.05,1.68,-3.35,2.41,.06,.07,0xf5dfc2);
+  box(-3.05,.92,-3.33,2.65,.09,.18,0xc69068);
+  box(-2.76,.045,1.16,3.95,.05,3.7,0x699e88);
+  box(-2.76,.074,1.16,3.54,.021,3.30,0x81b49f);
+  box(-3.3,.39,2.53,3.08,.62,1.12,0x527f70);
+  box(-3.3,.85,2.99,3.08,.88,.28,0x497569);
+  for (const x of [-4.02,-2.58]) {
+    box(x,.71,2.42,1.33,.25,.80,0x9ac7ac);
+    box(x,.99,2.83,1.33,.52,.23,0xa4cdb5);
+  }
+  for (const x of [-4.78,-1.82]) box(x,.67,2.50,.27,.61,1.13,0x689785);
+  box(-2.83,.39,.85,1.95,.11,.99,0xaa7352);
+  for (const x of [-3.57,-2.09]) {
+    for (const z of [.50,1.20]) box(x,.20,z,.09,.35,.09,0x795740);
+  }
+
+  // Furniture and objects identify each of the selectable locations.
+  box(-2.97,.43,-1.89,1.80,.84,.84,0x895f45);
+  box(-2.97,.88,-1.89,1.93,.11,.96,0xd3a679);
+  box(-2.97,.55,-1.45,1.65,.53,.07,0xb78560);
+  box(-3.0,.991,-1.84,.74,.17,.62,0x273b3b);
+  box(-3.27,1.12,-1.85,.19,.14,.67,0x182a2b);
+  box(-2.89,1.09,-2.01,.24,.031,.14,0x90daca);
+  for (let row=0;row<2;row++) {
+    for (let col=0;col<3;col++) box(-3.01+col*.10,1.09,-1.87+row*.10,.062,.027,.064,0xe3e1ca);
+  }
+
+  box(2.51,.78,1.59,2.46,.14,1.61,0xb78560);
+  for (const x of [1.5,3.52]) {
+    for (const z of [.96,2.22]) box(x,.39,z,.13,.78,.13,0x785645);
+  }
+  box(2.42,.88,1.38,.38,.075,.68,0x253534);
+  box(2.42,.921,1.38,.31,.016,.58,0x8edbc7);
+  box(2.42,.932,1.38,.23,.012,.27,0xc8f1e4);
+  box(2.52,.48,2.99,.86,.12,.76,0xbba588);
+  box(2.52,.78,3.32,.86,.60,.12,0x957960);
+  for (const x of [2.18,2.86]) {
+    for (const z of [2.70,3.24]) box(x,.22,z,.08,.43,.08,0x7e6652);
+  }
+  cylinder(3.21,.96,1.38,.125,.10,.22,0xe6d8bc);
+  cylinder(-.32,.22,-2.99,.35,.24,.43,0xbc8067);
+  cylinder(-.32,.74,-2.99,.037,.05,.94,0x527c5b);
+  for (let i=0;i<6;i++) {
+    const a=i*Math.PI/3;
+    const leaf=mesh(new THREE.SphereGeometry(.25,10,6),i%2?0x578e68:0x72ae79,
+      -.32+.23*Math.cos(a),.70+.17*(i%3),-2.99+.23*Math.sin(a));
+    leaf.scale.set(1,.5,.77);
+  }
+
+  const targets = {
+    phone:{x:-3,z:-1.85,y:1.52,floor:.98},
+    door:{x:3.67,z:-2.77,y:1.75,floor:.13},
+    mobile:{x:2.42,z:1.38,y:1.34,floor:.88}
+  };
+  const marks = byId('markers');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const projection = new THREE.Vector3();
+  let activeLocation;
+  let shownLocation;
+  let frame;
+  let disposed = false;
+
+  for (const [key,target] of Object.entries(targets)) {
+    target.button = button(locations[key], () => chooseLocation(key),'marker');
+    marks.append(target.button);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.55,.62,40),
+      new THREE.MeshBasicMaterial({color:0xffce83,transparent:true,opacity:.84,depthWrite:false}));
+    ring.rotation.x = -Math.PI/2;
+    ring.position.set(target.x,target.floor+.10,target.z);
+    ring.visible = false;
+    scene.add(ring);
+    target.ring = ring;
+  }
+
+  function redraw(time = 0) {
+    const width = map.clientWidth;
+    const height = map.clientHeight;
+    if (disposed || !width || !height) return;
+    const aspect = width/height;
+    const size = Math.max(4.45,6.85/aspect);
+    const focus = targets[shownLocation];
+    const zoom = focus ? .79 : 1;
+    camera.left = -size*aspect*zoom;
+    camera.right = size*aspect*zoom;
+    camera.top = size*zoom;
+    camera.bottom = -size*zoom;
+    const x = focus ? focus.x*.57 : 0;
+    const z = focus ? focus.z*.57 : 0;
+    camera.position.set(8+x,10,13+z);
+    camera.lookAt(x,.48,z);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    if (activeLocation) {
+      const wave = reducedMotion.matches ? 0 : .5+.5*Math.sin(time/260);
+      const ring = targets[activeLocation].ring;
+      ring.scale.setScalar(1+wave*.62);
+      ring.material.opacity = .94-wave*.42;
+    }
+    renderer.render(scene,camera);
+    for (const target of Object.values(targets)) {
+      projection.set(target.x,target.y,target.z).project(camera);
+      target.button.style.left = (projection.x*.5+.5)*width+'px';
+      target.button.style.top = (.5-projection.y*.5)*height+'px';
+    }
+  }
+
+  function animate(time) {
+    redraw(time);
+    frame = requestAnimationFrame(animate);
+  }
+
+  function resize() {
+    renderer.setSize(map.clientWidth,map.clientHeight,false);
+    redraw();
+  }
+
+  function show(location, focus = false) {
+    activeLocation = location;
+    shownLocation = focus ? location : null;
+    for (const [key,target] of Object.entries(targets)) {
+      target.ring.visible = key === location;
+      target.button.toggleAttribute('data-signal',key === location);
+    }
+    cancelAnimationFrame(frame);
+    redraw();
+    if (location && !focus && !reducedMotion.matches && !disposed) frame = requestAnimationFrame(animate);
+  }
+
+  const observer = new ResizeObserver(resize);
+  map.append(renderer.domElement);
+  observer.observe(map);
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    disposed = true;
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    marks.replaceChildren();
+    byId('map-note').textContent = '3D表示が停止しました。下のボタンで続けられます。';
+    byId('map-note').hidden = false;
+  });
+  resize();
+  return {show};
+}
+</script>
+</body>
+</html>
